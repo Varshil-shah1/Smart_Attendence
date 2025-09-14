@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Smart Attendance System</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body {
+      font-family: "Segoe UI", sans-serif;
+      background: linear-gradient(135deg, #6e8efb, #a777e3);
+      margin: 0; padding: 0;
+      color: #fff;
+    }
+    header {
+      text-align: center;
+      padding: 20px;
+      background: rgba(0,0,0,0.3);
+      font-size: 1.8em;
+      font-weight: bold;
+    }
+    .container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-top: 30px;
+    }
+    .card {
+      background: rgba(255,255,255,0.1);
+      padding: 20px;
+      border-radius: 20px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+      width: 90%;
+      max-width: 700px;
+      margin-bottom: 20px;
+    }
+    h2 {
+      margin: 0 0 15px 0;
+      text-align: center;
+    }
+    input[type="file"], input[type="password"], input[type="date"], input[type="text"] {
+      display: block;
+      margin: 10px auto;
+      padding: 10px;
+      border-radius: 10px;
+      background: #fff;
+      color: #333;
+      cursor: pointer;
+    }
+    button {
+      display: block;
+      margin: 10px auto;
+      padding: 12px 20px;
+      border: none;
+      border-radius: 12px;
+      background: #00c6ff;
+      color: #fff;
+      font-weight: bold;
+      font-size: 1em;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+    button:hover {
+      background: #0072ff;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 15px;
+    }
+    th, td {
+      border: 1px solid rgba(255,255,255,0.3);
+      padding: 10px;
+      text-align: center;
+    }
+    th {
+      background: rgba(0,0,0,0.4);
+    }
+    td {
+      background: rgba(255,255,255,0.1);
+    }
+    .success {
+      color: lightgreen;
+      font-weight: bold;
+      text-align: center;
+    }
+    .hidden {
+      display: none;
+    }
+    .calendar {
+      text-align: center;
+      margin: 10px 0;
+    }
+    .calendar span {
+      display: block;
+      margin-bottom: 5px;
+      font-size: 1.1em;
+      font-weight: bold;
+    }
+    .qr-container {
+      text-align: center;
+      margin-top: 15px;
+    }
+  </style>
+</head>
+<body>
+  <header>📌 Smart Attendance System</header>
+
+  <div class="container">
+
+    <!-- Student Upload Section -->
+    <div class="card">
+      <h2>Student Attendance</h2>
+      <input type="file" id="qrUpload" accept="image/*">
+      <button onclick="markAttendance()">Upload & Mark Attendance</button>
+      <p id="status" class="success"></p>
+    </div>
+
+    <!-- Admin Login -->
+    <div class="card" id="adminLoginCard">
+      <h2>Admin Login</h2>
+      <input type="password" id="adminPassword" placeholder="Enter Admin Password">
+      <button onclick="checkPassword()">Login</button>
+      <p id="loginMessage" style="color: yellow; text-align: center;"></p>
+    </div>
+
+    <!-- Admin Dashboard -->
+    <div class="card hidden" id="adminDashboard">
+      <h2>Admin Dashboard</h2>
+
+      <!-- Calendar -->
+      <div class="calendar">
+        <span id="todayDate"></span>
+        <input type="date" id="selectDate" onchange="filterByDate()">
+      </div>
+
+      <!-- Export Button -->
+      <button onclick="exportCSV()">⬇ Export Attendance (CSV)</button>
+
+      <!-- Attendance Table -->
+      <table id="attendanceTable">
+        <thead>
+          <tr>
+            <th>Student</th>
+            <th>QR File</th>
+            <th>Status</th>
+            <th>Time</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+
+      <!-- QR Code Generator -->
+      <div class="qr-container">
+        <h2>QR Code Generator</h2>
+        <input type="text" id="qrText" placeholder="Enter Student Name or ID">
+        <button onclick="generateQR()">Generate QR</button>
+        <canvas id="qrCanvas"></canvas>
+        <button id="downloadQR" class="hidden" onclick="downloadQR()">⬇ Download QR</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- QR Library -->
+  <script src="https://cdn.jsdelivr.net/npm/qrious/dist/qrious.min.js"></script>
+
+  <script>
+    let attendanceRecords = [];
+    const ADMIN_PASS = "12345"; // Change password here
+    let qr;
+
+    function markAttendance() {
+      const fileInput = document.getElementById("qrUpload");
+      const status = document.getElementById("status");
+
+      if (fileInput.files.length === 0) {
+        alert("Please upload your QR file first!");
+        return;
+      }
+
+      const file = fileInput.files[0];
+      const studentName = file.name.split(".")[0]; // use file name as ID
+      const timestamp = new Date();
+
+      const record = {
+        name: studentName,
+        file: file.name,
+        status: "Present",
+        time: timestamp.toLocaleString(),
+        date: timestamp.toISOString().split("T")[0] // yyyy-mm-dd
+      };
+
+      attendanceRecords.push(record);
+      updateTable();
+
+      status.textContent = `✅ Attendance marked for ${studentName}`;
+      fileInput.value = "";
+    }
+
+    function updateTable(filteredRecords = null) {
+      const tableBody = document.getElementById("attendanceTable").querySelector("tbody");
+      tableBody.innerHTML = "";
+
+      const records = filteredRecords || attendanceRecords;
+
+      records.forEach(r => {
+        const row = `
+          <tr>
+            <td>${r.name}</td>
+            <td>${r.file}</td>
+            <td>${r.status}</td>
+            <td>${r.time}</td>
+          </tr>
+        `;
+        tableBody.innerHTML += row;
+      });
+    }
+
+    function checkPassword() {
+      const inputPass = document.getElementById("adminPassword").value;
+      const loginMsg = document.getElementById("loginMessage");
+      const dashboard = document.getElementById("adminDashboard");
+      const loginCard = document.getElementById("adminLoginCard");
+
+      if (inputPass === ADMIN_PASS) {
+        loginMsg.textContent = "✅ Access Granted!";
+        dashboard.classList.remove("hidden");
+        loginCard.classList.add("hidden");
+        showToday();
+        updateTable();
+      } else {
+        loginMsg.textContent = "❌ Wrong Password!";
+      }
+    }
+
+    function showToday() {
+      const today = new Date();
+      const todayStr = today.toLocaleDateString("en-US", {
+        weekday: "long", year: "numeric", month: "long", day: "numeric"
+      });
+      document.getElementById("todayDate").textContent = "📅 Today: " + todayStr;
+      document.getElementById("selectDate").value = today.toISOString().split("T")[0];
+    }
+
+    function filterByDate() {
+      const selectedDate = document.getElementById("selectDate").value;
+      if (!selectedDate) {
+        updateTable();
+        return;
+      }
+      const filtered = attendanceRecords.filter(r => r.date === selectedDate);
+      updateTable(filtered);
+    }
+
+    function exportCSV() {
+      if (attendanceRecords.length === 0) {
+        alert("No records to export!");
+        return;
+      }
+
+      let csvContent = "data:text/csv;charset=utf-8,"
+        + "Student,QR File,Status,Time,Date\n"
+        + attendanceRecords.map(r => `${r.name},${r.file},${r.status},${r.time},${r.date}`).join("\n");
+
+      const link = document.createElement("a");
+      link.setAttribute("href", encodeURI(csvContent));
+      link.setAttribute("download", "attendance_records.csv");
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    function generateQR() {
+      const text = document.getElementById("qrText").value;
+      const canvas = document.getElementById("qrCanvas");
+      const downloadBtn = document.getElementById("downloadQR");
+
+      if (!text) {
+        alert("Please enter a name or ID!");
+        return;
+      }
+
+      qr = new QRious({
+        element: canvas,
+        value: text,
+        size: 200,
+        background: "#fff",
+        foreground: "#000"
+      });
+
+      downloadBtn.classList.remove("hidden");
+    }
+
+    function downloadQR() {
+      const canvas = document.getElementById("qrCanvas");
+      const link = document.createElement("a");
+      link.download = "qr_code.png";
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    }
+  </script>
+</body>
+</html>
